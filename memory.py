@@ -21,6 +21,29 @@ def init_db():
                 fact TEXT UNIQUE
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            )
+        """)
+
+def set_settings(key: str, value: str):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+            (key, str(value))
+        )
+
+def get_setting(key: str, default: str = "") -> str:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = ?", (key,)
+        ).fetchone()
+    return row[0] if row else default 
+
+def is_first_boot() -> bool:
+    return get_setting("setup_done") != "true"
 
 def check_in_today() -> tuple[int, int]:
     """Update daily streak and returns (streak, water_count) for today."""
@@ -75,8 +98,8 @@ def get_memories() -> list[str]:
 
 if __name__ == "__main__":
     init_db()
-    streak, water = check_in_today()
-    water = add_water()
-    save_memory("User is building Project Nakama")
-    print(f"Streak: {streak} day(s) | Water today: {water}")
-    print("Saved memories:", get_memories())
+    print("First boot?", is_first_boot())
+    set_settings("user_name", "TestUser")
+    set_settings("water_reminder", "off")
+    print("Saved name:", get_setting("user_name"))
+    print("Water reminder:", get_setting("water_reminder"))
