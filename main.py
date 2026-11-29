@@ -4,6 +4,7 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt, QPoint, QTimer, QThread, pyqtSignal
 from brain import ask_brain 
 from voice import speak
+from memory import init_db, is_first_boot, set_settings, get_setting, check_in_today
 
 class BrainWorker(QThread):
     reply_ready = pyqtSignal(str)
@@ -112,7 +113,14 @@ class NakamaWindow(QWidget):
         self.bubble_timer.timeout.connect(self.hide_bubble)
 
         #Test greeting when start
-        self.say("Yo! What's Up!")
+        init_db()
+        self.setup_step = 0 
+        if is_first_boot():
+            self.start_onboarding()
+        else:
+            streak, _ = check_in_today()
+            name = get_setting("user_name", "friend")
+            self.say(f"Welcome back, {name}! Day {streak} streak.")
 
     def resize_keep_bottom(self):
         bottom_y = self.y() + self.height()
@@ -142,12 +150,58 @@ class NakamaWindow(QWidget):
     def handle_input(self):
         text = self.input_box.text().strip()
         self.input_box.clear()
+        if not text:
+            self.input_box.hide()
+            return 
+
+        if self.setup_step > 0:
+            self.handle_onboarding(text)
+            return 
+        
         self.input_box.hide()
-        if text:
-            self.say(f"Thinking...", duration=90000)
-            self.worker = BrainWorker(text)
-            self.worker.reply_ready.connect(self.on_brain_reply)
-            self.worker.start()
+        self.say(f"Thinking...", duration=90000)
+        self.worker = BrainWorker(text)
+        self.worker.reply_ready.connect(self.on_brain_reply)
+        self.worker.start()
+
+    def start_onboarding(self):
+        self.setup_step = 1 
+        self.input_box.show()
+        self.input_box.setFocus()
+        self.say("Hey! First time booting up here. What should I call you?", duration=60000)
+
+    def handle_onboarding(self, text):
+        if self.setup_step == 1:
+            set_settings("user_name", text)
+            self.setup_step = 2
+            self.say(f"Nice to meet you, {text}! Want water reminders? (yes/no)", duration=60000)
+        elif self.setup_step == 2:
+            if text.lower().startswith("y"):
+                set_settings("water_reminder", "on")
+                self.setup_step = 3
+                self.say("Got it! Every how many minutes? (e.g. 60)", duration=60000)
+            else: 
+                set_settings("water_reminder", "off")
+                self.setup_step = 4 
+                self.say("No problem! Want late-night or long-session check-ins? (yes/no)", duration=60000)
+
+        elif self.setup_step == 3:
+            mins = "".join(ch for ch in text if ch.isdigit()) or "60"
+            set_settings("water_interval", mins)
+            self.setup_step = 4
+            self.say("Noted! Want late-night or long-session check-ins? (yes/no)", duration=60000)
+
+        elif self.setup_step == 4:
+            senses = "on" if text.lower().startswith("y") else "off"
+            set_settings("desktop_senses", senses)
+            set_settings("setup_done", "true")
+            check_in_today()
+            self.setup_step = 0
+            self.input_box.hide()
+            name = get_setting("user_name", "friend")
+            self.say(f"All set, {name}! Right-click me anytime to chat.")
+            
+            
 
     def on_brain_reply(self, reply):
        self.voice_worker = VoiceWorker(reply)

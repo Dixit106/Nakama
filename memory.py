@@ -60,19 +60,13 @@ def check_in_today() -> tuple[int, int]:
         prev = conn.execute(
             "SELECT streak FROM daily_stats WHERE day = ?", (yesterday,)
         ).fetchone()
-        if row:
-            return row[0], row[1]
-
-        prev = conn.execute(
-            "SELECT streak FROM daily_stats WHERE day = ?", (yesterday,)
-        ).fetchone()
         new_streak = (prev[0] + 1) if prev else 1
 
         conn.execute(
-            "INSERT INTO daily_stats (day, water_count, streak) VALUE (?, 0, ?)",
+            "INSERT INTO daily_stats (day, water_count, streak) VALUES (?, 0, ?)",
             (today, new_streak)
         )
-        return new_streak, 0 
+        return new_streak, 0
 
 def add_water() -> int:
     today = date.today().isoformat()
@@ -89,10 +83,10 @@ def add_water() -> int:
 
 def save_memory(fact: str):
     with get_conn() as conn:
-        conn.execute("INSERT OR IGNORE INTO memories (fact) VALUE (?)", (fact.strip(),))
+        conn.execute("INSERT OR IGNORE INTO memories (fact) VALUES (?)", (fact.strip(),))
 
 def get_memories() -> list[str]:
-    with get_conn as conn:
+    with get_conn() as conn:
         rows = conn.execute("SELECT fact FROM memories").fetchall()
     return [r[0] for r in rows]
 
