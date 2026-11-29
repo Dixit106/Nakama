@@ -174,24 +174,45 @@ class NakamaWindow(QWidget):
         if self.setup_step == 1:
             set_settings("user_name", text)
             self.setup_step = 2
-            self.say(f"Nice to meet you, {text}! Want water reminders? (yes/no)", duration=60000)
+            self.say(f"Nice to meet you, {text}! How old are you?", duration=60000)
+            
         elif self.setup_step == 2:
+            age = "".join(ch for ch in text if ch.isdigit())
+            if not age:
+                self.say("Drop a number for your age so I can give better tips!", duration=60000)
+                return 
+            set_settings("user_age", age)
+            name = get_setting("user_name", "friend")
+            self.setup_step = 3
+            self.say("Thinking...", duration=90000)
+
+            prompt = (
+                f"The user's name is {name} and they are {age} years old. "
+                "Give a short, friendly general hydration suggestion for their age"
+                "(daily water amount and a good reminder gap in minutes), "
+                "then ask if they want water reminders turned on (yes/no)."
+            )
+            self.worker = BrainWorker(prompt)
+            self.worker.reply_ready.connect(self.on_brain_reply)
+            self.worker.start()
+
+        elif self.setup_step == 3:
             if text.lower().startswith("y"):
                 set_settings("water_reminder", "on")
-                self.setup_step = 3
+                self.setup_step = 4
                 self.say("Got it! Every how many minutes? (e.g. 60)", duration=60000)
             else: 
                 set_settings("water_reminder", "off")
-                self.setup_step = 4 
+                self.setup_step = 5
                 self.say("No problem! Want late-night or long-session check-ins? (yes/no)", duration=60000)
 
-        elif self.setup_step == 3:
+        elif self.setup_step == 4:
             mins = "".join(ch for ch in text if ch.isdigit()) or "60"
             set_settings("water_interval", mins)
-            self.setup_step = 4
+            self.setup_step = 5
             self.say("Noted! Want late-night or long-session check-ins? (yes/no)", duration=60000)
 
-        elif self.setup_step == 4:
+        elif self.setup_step == 5:
             senses = "on" if text.lower().startswith("y") else "off"
             set_settings("desktop_senses", senses)
             set_settings("setup_done", "true")
@@ -212,7 +233,8 @@ class NakamaWindow(QWidget):
 
     def start_speaking(self, reply):
         self.is_speaking = True 
-        self.say(reply, duration=9000)
+        duration = 60000 if self.setup_step > 0 else 9000
+        self.say(reply, duration=duration)
 
     def set_mouth_frame(self, state):
         if self.is_speaking:
