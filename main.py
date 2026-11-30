@@ -1,4 +1,5 @@
 import sys 
+from datetime import datetime
 from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout, QLineEdit
 from PyQt6.QtGui import QPixmap 
 from PyQt6.QtCore import Qt, QPoint, QTimer, QThread, pyqtSignal
@@ -122,6 +123,16 @@ class NakamaWindow(QWidget):
             name = get_setting("user_name", "friend")
             self.say(f"Welcome back, {name}! Day {streak} streak.")
 
+        #active session track & backgrond reminders
+        self.session_start = datetime.now()
+        self.last_water_ping = datetime.now()
+        self.last_sense_ping = None 
+        self.is_thinking = False 
+
+        self.sense_timer = QTimer(self)
+        self.sense_timer.timeout.connect(self.check_senses)
+        self.sense_timer.start(60 * 1000) #as 60000ms = 1min
+
     def resize_keep_bottom(self):
         bottom_y = self.y() + self.height()
         self.layout().activate()
@@ -159,6 +170,7 @@ class NakamaWindow(QWidget):
             return 
         
         self.input_box.hide()
+        self.is_thinking = True
         self.say(f"Thinking...", duration=90000)
         self.worker = BrainWorker(text)
         self.worker.reply_ready.connect(self.on_brain_reply)
@@ -175,7 +187,7 @@ class NakamaWindow(QWidget):
             set_settings("user_name", text)
             self.setup_step = 2
             self.say(f"Nice to meet you, {text}! How old are you?", duration=60000)
-            
+
         elif self.setup_step == 2:
             age = "".join(ch for ch in text if ch.isdigit())
             if not age:
@@ -225,11 +237,70 @@ class NakamaWindow(QWidget):
             
 
     def on_brain_reply(self, reply):
+       self.is_thinking = False 
        self.voice_worker = VoiceWorker(reply)
        self.voice_worker.started_speaking.connect(lambda: self.start_speaking(reply))
        self.voice_worker.mouth_changed.connect(self.set_mouth_frame)
        self.voice_worker.finished.connect(self.stop_speaking)
        self.voice_worker.start()
+
+    def trigger_proactive_ping(self, system_event: str):
+        """Asks the AI brain to generate a short proactive check-in and speaks it"""
+        if self.setup_step > 0 or self.is_speaking or self.is_thinking or self.input_box.isVisible():
+            return 
+        self.is_thinking = True 
+        self.worker = BrainWorker(system_event)
+        self.worker.reply_ready.connect(self.on_brain_reply)
+        self.worker.start()
+
+    def check_senses(self):
+        #skip if user is typing, busy or something
+        if self.setup_step > 0 or self.is_speaking or self.is_thinking or self.input_box.isVisible():
+            return 
+
+        now = datetime.now()
+
+         #water reminder check (reads live settings so chat changes take effect immediately)
+        if get_setting("water_reminder", "off") == "on":
+            try:
+                interval_mins = max(1, int(get_setting("water_interval", "60")))
+            except ValueError:
+                interval_mins = 60
+
+            mins_since_water = (now - self.last_water_ping).total_seconds() / 60
+            if mins_since_water >= interval_mins:
+                self.last_water_ping = now 
+                self.trigger_proactive_ping(
+                    f"[SYSTEM EVENT: It has been {int(mins_since_water)} minutes since the last water reminder. "
+                    "Give a short, casual reminder to take a sip of water.]"
+                )
+                return
+
+        #Desktop senses: late-night check & continue... 2-hour session check
+        if get_setting("desktop_senses", "off") == "on":
+            mins_since_sense = (
+                (now - self.last_sense_ping).total_seconds() / 60
+                if self.last_sense_ping else 999
+            )
+            if mins_since_sense < 90: #cooldown
+                return 
+
+            session_mins = int((now - self.session_start).total_seconds() / 60)
+            is_late_night = now.hour >= 23 or now.hour < 4
+
+            if is_late_night:
+                self.last_sense_ping = now
+                self.trigger_proactive_ping(
+                    f"[SYSTEM EVENT: Current local time is {now.strftime('%I:%M %p')}. "
+                    "Notice it is getting late and give a cozy, non-pushy check-in about resting soon.]"
+                )
+            elif session_mins >= 120:
+                self.last_sense_ping = now 
+                self.trigger_proactive_ping(
+                    f"[SYSTEM EVENT: The user has been active at their PC fo {session_mins} minutes straight. "
+                    "Suggest a quick 2-minute eye or posture stretch.]"
+                )
+
 
     def start_speaking(self, reply):
         self.is_speaking = True 
