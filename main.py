@@ -1,7 +1,7 @@
 import sys 
 from datetime import datetime
-from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout, QLineEdit
-from PyQt6.QtGui import QPixmap 
+from PyQt6.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout, QLineEdit, QSystemTrayIcon 
+from PyQt6.QtGui import QPixmap, QIcon 
 from PyQt6.QtCore import Qt, QPoint, QTimer, QThread, pyqtSignal
 from brain import ask_brain 
 from voice import speak
@@ -132,6 +132,18 @@ class NakamaWindow(QWidget):
         self.sense_timer = QTimer(self)
         self.sense_timer.timeout.connect(self.check_senses)
         self.sense_timer.start(60 * 1000) #as 60000ms = 1min
+
+        self.sense_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        #system tray icon so bg alert still notify when behind full screen apps
+        self.tray_icon = QSystemTrayIcon(QIcon("assets/Magari.png"), self)
+        self.tray_icon.setToolTip("Magari")
+        self.tray_icon.activated.connect(self.on_tray_click)
+        self.tray_icon.show()
+
+    def on_tray_click(self, reason):
+        self.show()
+        self.raise_()
+        self.activateWindow()
 
     def resize_keep_bottom(self):
         bottom_y = self.y() + self.height()
@@ -304,8 +316,10 @@ class NakamaWindow(QWidget):
 
     def start_speaking(self, reply):
         self.is_speaking = True 
-        duration = 60000 if self.setup_step > 0 else 9000
+        duration = 60000 if self.setup_step > 0 else 12000
         self.say(reply, duration=duration)
+        if not self.isActiveWindow():
+            self.tray_icon.showMessage("Magari", reply, QSystemTrayIcon.MessageIcon.NoIcon, 6000)
 
     def set_mouth_frame(self, state):
         if self.is_speaking:
