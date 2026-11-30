@@ -9,6 +9,9 @@ from memory import (
     get_memories,
 ) 
 OLLAMA_URL = "http://localhost:11434/api/chat"
+NUM_CTX = 1536 #It shrinks KV-cache VRAM footprint while fitting prompt + 6 history turns
+NUM_PREDICT = 120#Prevents runaway rambles and speeds up voice gen
+KEEP_ALIVE = "1m" #Unloads model from VRAM after 1 min idle to free GPU memory
 MODEL_NAME = "gemma3:4b"
 
 ALLOWED_SETTINGS = {
@@ -111,7 +114,13 @@ def ask_brain(user_message: str) -> str:
         "model": MODEL_NAME,
         "messages": messages,
         "stream": False,
+        "keep_alive": KEEP_ALIVE,
+        "options": {
+            "num_ctx": NUM_CTX,
+            "num_predict": NUM_PREDICT,
+        },
     }
+
     try:
         response = requests.post(OLLAMA_URL, json=payload, timeout=90)
         response.raise_for_status()
