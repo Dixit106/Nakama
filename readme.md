@@ -1,1 +1,3 @@
 magari has face, voice and a brain now i am trying to add a memory system and to not hardcode things to text we have a database generation according to user where Magari will ask questions from users on first bootup and then remember everything after that boot.
+
+command to clear old memories:- python -c "import sqlite3; c=sqlite3.connect('nakama.db'); c.execute('DELETE FROM memories'); c.commit(); print('Cleared old memories!')"
